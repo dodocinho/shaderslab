@@ -1,4 +1,3 @@
-import { useVideoTexture } from "@react-three/drei";
 import { extend, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -13,12 +12,11 @@ import { ShaderMaterialTrail } from "./ShaderMaterialTrail";
 extend({ ShaderMaterialTrail });
 
 export const FilterMaterialVideoTrail = ({
-  userMedia,
+  texture,
 }: {
-  userMedia: MediaStream;
+  texture: VideoTexture;
 }) => {
   const [videoTexture, setVideoTexture] = useState<VideoTexture>();
-  const texture = useVideoTexture(userMedia);
   const materialRef = useRef<ShaderMaterial>();
 
   const { gl, size } = useThree();

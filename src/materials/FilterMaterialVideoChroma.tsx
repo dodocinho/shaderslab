@@ -1,4 +1,3 @@
-import { useVideoTexture } from "@react-three/drei";
 import { useEffect, useRef, useState } from "react";
 import { DoubleSide, ShaderMaterial, VideoTexture } from "three";
 import { extend } from "@react-three/fiber";
@@ -14,11 +13,10 @@ const hexToVec3 = (hex: string) => {
   return [r, g, b];
 };
 
-export const FilterMaterialVideoChroma
- = ({
-  userMedia,
+export const FilterMaterialVideoChroma = ({
+  texture,
 }: {
-  userMedia: MediaStream;
+  texture: VideoTexture;
 }) => {
   const { chromaKey, threshold, tolerance } = useControls({
     chromaKey: {
@@ -38,7 +36,6 @@ export const FilterMaterialVideoChroma
   });
 
   const [videoTexture, setVideoTexture] = useState<VideoTexture>();
-  const texture = useVideoTexture(userMedia);
   const materialRef = useRef<ShaderMaterial>();
   
   useEffect(() => {

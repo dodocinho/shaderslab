@@ -1,5 +1,6 @@
-import { useAspect } from "@react-three/drei";
-import { Suspense } from "react";
+import { useVideoTexture } from "@react-three/drei";
+import { useThree } from "@react-three/fiber";
+import { useLayoutEffect, useRef, useState } from "react";
 import { FilterMaterialVideoChroma } from "../../materials/FilterMaterialVideoChroma";
 import { FilterMaterialVideoEdge } from "../../materials/FilterMaterialVideoEdge";
 import { useControls } from "leva";
@@ -21,23 +22,35 @@ export const VideoPlane = ({
 
   shader = shader || shaderControl;
 
-  const mediaWidth = userMedia.getVideoTracks()[0].getSettings().width || 1;
-  const mediaHeight = userMedia.getVideoTracks()[0].getSettings().height || 1;
-  const size = useAspect(mediaWidth, mediaHeight, 3);
+  // O vídeo decodificado já leva em conta a orientação da câmera.
+  const texture = useVideoTexture(userMedia);
+  const video: HTMLVideoElement = texture.image;
+  const [resolution, setResolution] = useState<[number, number]>();
+  useLayoutEffect(() => {
+    const update = () => setResolution([video.videoWidth, video.videoHeight]);
+    update();
+    video.addEventListener("resize", update);
+    return () => video.removeEventListener("resize", update);
+  }, [video]);
+
+  const viewport = useThree((state) => state.viewport);
+  const initialDistance = useRef(viewport.distance);
+  if (!resolution || !resolution[0] || !resolution[1]) return null;
+
+  // Preenche o quadro na distância inicial, preservando o zoom manual no resize.
+  const [width, height] = resolution;
+  const scale = Math.max(viewport.width / width, viewport.height / height)
+    * initialDistance.current / viewport.distance;
 
   return (
-    <mesh scale={size} position={[0, 0, 0]}>
+    <mesh scale={[width * scale, height * scale, 1]} position={[0, 0, 0]}>
       <planeGeometry />
 
-      <Suspense>
-        {shader === "chroma" && (
-          <FilterMaterialVideoChroma userMedia={userMedia} />
-        )}
-        {shader === "edge" && <FilterMaterialVideoEdge userMedia={userMedia} />}
-        {shader === "trail" && (
-          <FilterMaterialVideoTrail userMedia={userMedia} />
-        )}
-      </Suspense>
+      {shader === "chroma" && <FilterMaterialVideoChroma texture={texture} />}
+      {shader === "edge" && (
+        <FilterMaterialVideoEdge texture={texture} resolution={resolution} />
+      )}
+      {shader === "trail" && <FilterMaterialVideoTrail texture={texture} />}
     </mesh>
   );
 };

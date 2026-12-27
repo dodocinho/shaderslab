@@ -1,5 +1,4 @@
-import { useVideoTexture } from "@react-three/drei";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { DoubleSide, ShaderMaterial, VideoTexture } from "three";
 import { extend } from "@react-three/fiber";
 import { useControls } from "leva";
@@ -8,9 +7,11 @@ import { ShaderMaterialEdge } from "./ShaderMaterialEdge";
 extend({ ShaderMaterialEdge });
 
 export const FilterMaterialVideoEdge = ({
-  userMedia,
+  texture,
+  resolution,
 }: {
-  userMedia: MediaStream;
+  texture: VideoTexture;
+  resolution: [number, number];
 }) => {
   const { distH, intensity } = useControls({
     distH: {
@@ -25,22 +26,7 @@ export const FilterMaterialVideoEdge = ({
     },
   });
 
-  const [videoTexture, setVideoTexture] = useState<VideoTexture>();
-  const texture = useVideoTexture(userMedia);
-  const mediaTrackSettings = userMedia.getVideoTracks()[0].getSettings();
   const materialRef = useRef<ShaderMaterial>();
-
-  useEffect(() => {
-    if (materialRef.current === undefined) return;
-    materialRef.current.uniforms.map.value = texture;
-    setVideoTexture(texture);
-  }, [texture]);
-
-  useEffect(() => {
-    if (materialRef.current === undefined) return;
-    const resolution = [mediaTrackSettings.width, mediaTrackSettings.height];
-    materialRef.current.uniforms.iResolution.value = resolution;
-  }, [mediaTrackSettings.width, mediaTrackSettings.height]);
 
   useEffect(() => {
     if (materialRef.current === undefined) return;
@@ -53,7 +39,8 @@ export const FilterMaterialVideoEdge = ({
 
   return (
     <shaderMaterialEdge
-      map={videoTexture}
+      map={texture}
+      iResolution={resolution}
       toneMapped={false}
       side={DoubleSide}
       ref={materialRef}

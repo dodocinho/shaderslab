@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { VideoPlane } from "../VideoPlane/VideoPlane";
 
 export const WebCamVideoPlane = ({ shader }: { shader?: string }) => {
@@ -32,8 +32,8 @@ export const WebCamVideoPlane = ({ shader }: { shader?: string }) => {
     return null;
   }
   return (
-    <>
+    <Suspense fallback={null}>
       <VideoPlane userMedia={userMedia} shader={shader} />
-    </>
+    </Suspense>
   );
 };
