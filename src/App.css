@@ -16,3 +16,30 @@ canvas {
     -ms-user-select: none;
     user-select: none;
 }
+
+.shader-picker {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 3; display: flex; gap: 4px; max-width: calc(100vw - 20px); padding: 5px;
+  box-sizing: border-box; background: rgba(21,24,32,.88); border: 1px solid #454851;
+  border-radius: 12px; backdrop-filter: blur(12px); font-family: system-ui,sans-serif;
+}
+.shader-option {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  flex: 1 1 0; min-width: 0; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px;
+  background: none; color: #d1d4dd; cursor: pointer; white-space: nowrap; font: inherit; font-size: .75rem;
+}
+.shader-option svg {width: 24px;height: 24px;}
+.shader-option:hover {background:#343943;color:white;}
+.shader-option.selected {color:#fff;background:#37465a;border-color:#82b1ef;}
+.shader-option:focus-visible {outline:2px solid #abceff;outline-offset:2px;}
+.shader-config {position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:20px;z-index:2;max-width:calc(100vw - 40px);width:280px;}
+.camera-status {position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#e4e6ed;background:#1b1d24;padding:15px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;max-width:80vw;display:flex;flex-direction:column;gap:10px;}
+.camera-status button {cursor:pointer;border:1px solid #65738a;background:#303c4f;color:#fff;border-radius:6px;padding:8px;font:inherit;}
+@media(max-width:480px){.shader-option{font-size:.65rem;padding:7px 4px;gap:4px}.shader-option svg{width:21px;height:21px}.shader-picker{gap:2px; width:calc(100vw - 16px)}.shader-config{left:10px;bottom:10px;max-width:calc(100vw - 65px)}}
+
+#root:has([role="alert"]) .camera-message{display:none;}
+
+@media(max-width:480px){
+  .shader-option {white-space:normal;line-height:1.1;min-height:53px;padding:6px 2px;}
+  .shader-option span {min-height:2.2em;display:flex;align-items:center;text-align:center;justify-content:center;}
+}

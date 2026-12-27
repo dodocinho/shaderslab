@@ -1,104 +1,51 @@
-import { extend, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useRef, useState } from "react";
+import { extend, useFrame } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import {
-  DoubleSide,
-  ShaderMaterial,
-  VideoTexture,
-  WebGLRenderTarget,
-} from "three";
 import { ShaderMaterialTrail } from "./ShaderMaterialTrail";
 
 extend({ ShaderMaterialTrail });
+const count=15;
 
-export const FilterMaterialVideoTrail = ({
-  texture,
-}: {
-  texture: VideoTexture;
-}) => {
-  const [videoTexture, setVideoTexture] = useState<VideoTexture>();
-  const materialRef = useRef<ShaderMaterial>();
-
-  const { gl, size } = useThree();
-  const numFrames = 16;
-  const frameBuffers = useRef<WebGLRenderTarget[]>([]);
-  const currentFrameIndex = useRef(0);
-
-  // Criar cena, câmera e geometria uma única vez
-  const renderScene = useRef(new THREE.Scene());
-  const renderCamera = useRef(
-    new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000)
-  );
-  const renderMesh = useRef<THREE.Mesh>();
-
-  useEffect(() => {
-    // Inicializa render targets/framebuffers
-    for (let i = 0; i < numFrames; i++) {
-      const renderTarget = new WebGLRenderTarget(size.width, size.height);
-      frameBuffers.current.push(renderTarget);
-    }
-
-    // Configura a câmera ortográfica
-    const aspectRatio = size.width / size.height;
-    const planeWidth = 2;
-    const planeHeight = planeWidth / aspectRatio;
-    const geometry = new THREE.PlaneGeometry(planeWidth, planeHeight);
-    const material = new THREE.MeshBasicMaterial();
-    renderMesh.current = new THREE.Mesh(geometry, material);
-    renderScene.current.add(renderMesh.current);
-
-    // Ajusta a câmera ortográfica para corresponder ao aspect ratio
-    renderCamera.current.left = -1;
-    renderCamera.current.right = 1;
-    renderCamera.current.top = 1 / aspectRatio;
-    renderCamera.current.bottom = -1 / aspectRatio;
-    renderCamera.current.position.z = 1;
-    renderCamera.current.updateProjectionMatrix();
-  }, [size]);
-
-  useFrame(() => {
-    if (videoTexture === undefined || !renderMesh.current) return;
-
-    const currentIndex = currentFrameIndex.current;
-    const renderTarget = frameBuffers.current[currentIndex];
-
-    // Atualiza apenas a textura do material
-    (renderMesh.current.material as THREE.MeshBasicMaterial).map = videoTexture;
-
-    // Renderiza para o target
-    gl.setRenderTarget(renderTarget);
-    gl.render(renderScene.current, renderCamera.current);
-    gl.setRenderTarget(null);
-
-    currentFrameIndex.current = (currentIndex + 1) % numFrames;
+export const FilterMaterialVideoTrail = ({texture}:{texture:THREE.VideoTexture})=>{
+  const material=useRef<THREE.ShaderMaterial>();
+  const pipeline=useRef<{
+    targets:THREE.WebGLRenderTarget[]; scene:THREE.Scene;
+    camera:THREE.OrthographicCamera; index:number; last:number; first:boolean;
+  }>();
+  useEffect(()=>{
+    const video=texture.image as HTMLVideoElement;
+    const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight,1));
+    const w=Math.max(1,Math.round(video.videoWidth*scale));
+    const h=Math.max(1,Math.round(video.videoHeight*scale));
+    const targets=Array.from({length:count},()=>new THREE.WebGLRenderTarget(w,h,{depthBuffer:false,stencilBuffer:false}));
+    const scene=new THREE.Scene();
+    const camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+    const geometry=new THREE.PlaneGeometry(2,2);
+    const copy=new THREE.ShaderMaterial({
+      vertexShader:"varying vec2 p; void main(){p=uv;gl_Position=vec4(position.xy,0.0,1.0);}",
+      fragmentShader:"varying vec2 p;uniform sampler2D tex;void main(){gl_FragColor=texture2D(tex,p);}",
+      uniforms:{tex:{value:texture}},depthTest:false,depthWrite:false,toneMapped:false,
+    });
+    const mesh=new THREE.Mesh(geometry,copy);mesh.frustumCulled=false;scene.add(mesh);
+    pipeline.current={targets,scene,camera,index:0,last:-1,first:true};
+    return ()=>{pipeline.current=undefined;targets.forEach(t=>t.dispose());geometry.dispose();copy.dispose();};
+  },[texture]);
+  useFrame(({gl})=>{
+    const p=pipeline.current,m=material.current;
+    const video=texture.image as HTMLVideoElement;
+    if(!p||!m||video.readyState<2||video.currentTime===p.last)return;
+    const old=gl.getRenderTarget();
+    try{
+      gl.setRenderTarget(p.targets[p.index]);gl.render(p.scene,p.camera);
+      // On initial capture use the first valid frame for all slots.
+      if(p.first){
+        for(let j=1;j<count;j++){gl.setRenderTarget(p.targets[j]);gl.render(p.scene,p.camera);}
+        p.first=false;
+      }
+    }finally{gl.setRenderTarget(old);}
+    p.index=(p.index+1)%count;p.last=video.currentTime;
+    m.uniforms.map.value=texture;
+    m.uniforms.previousFrames.value=p.targets.map(t=>t.texture);
   });
-
-  useEffect(() => {
-    if (materialRef.current === undefined) return;
-    materialRef.current.uniforms.map.value = texture;
-    setVideoTexture(texture);
-  }, [texture]);
-
-  console.log("map", frameBuffers.current[currentFrameIndex.current]?.texture);
-
-  useEffect(() => {
-    return () => {
-      // Cleanup
-      frameBuffers.current.forEach((buffer) => buffer.dispose());
-      renderMesh.current?.geometry.dispose();
-      (renderMesh.current?.material as THREE.Material)?.dispose();
-    };
-  }, [size]);
-
-  return (
-    <shaderMaterialTrail
-      map={frameBuffers.current[currentFrameIndex.current]?.texture || null} // Use o frame atual
-      previousFrames={frameBuffers.current.map((frame) => frame.texture)} // Use todos os frames
-      // map={videoTexture}
-      toneMapped={false}
-      side={DoubleSide}
-      ref={materialRef}
-      transparent
-    />
-  );
+  return <shaderMaterialTrail map={texture} previousFrames={Array.from({length:count},()=>texture)} toneMapped={false} side={THREE.DoubleSide} ref={material} transparent/>;
 };

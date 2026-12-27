@@ -1,0 +1,19 @@
+export const shaderOptions = { "Advecção":"advection", "Mapa de calor":"heat", "Optical Flow":"flow", Contorno:"edge", "Fade / Trail":"trail", "Chroma Key":"chroma" } as const;
+export type ShaderId = typeof shaderOptions[keyof typeof shaderOptions];
+const entries: {id:ShaderId; label:string; icon:JSX.Element}[] = [
+  {id:"advection",label:"Advecção",icon:<><path d="M3 6c4-5 9 5 13 0s4-1 5 0M3 12c5-5 8 5 13 0s4-1 5 0M3 18c6-5 9 5 13 0s4-1 5 0"/><path d="m18 9 3 3-3 3"/></>},
+  {id:"heat",label:"Mapa de calor",icon:<><path d="M12 22c-5 0-8-4-7-8 0-3 3-5 4-8 1 2 2 3 2 5 2-2 4-5 4-9 4 4 6 8 5 13-1 4-4 7-8 7Z"/><path d="M12 22c-3-2-3-5 0-8 3 3 4 6 0 8"/></>},
+  {id:"flow",label:"Optical Flow",icon:<><path d="M3 6h12m-3-3 3 3-3 3M7 12h14m-3-3 3 3-3 3M3 18h12m-3-3 3 3-3 3"/></>},
+  {id:"edge",label:"Contorno",icon:<><path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4"/><path d="m6 15 4-7 4 7 4-3"/></>},
+  {id:"trail",label:"Fade",icon:<><circle cx="7" cy="12" r="3" opacity=".35"/><circle cx="12" cy="12" r="4" opacity=".65"/><circle cx="17" cy="12" r="5"/></>},
+  {id:"chroma",label:"Chroma Key",icon:<><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M4 15l5-5 4 4 3-3 5 5"/><circle cx="16" cy="8" r="1"/></>},
+];
+export function ShaderPicker({shader,onSelect}:{shader:ShaderId;onSelect:(id:ShaderId)=>void}){
+  return <nav className="shader-picker" aria-label="Shaders disponíveis">
+    {entries.map(({id,label,icon})=><button key={id} type="button" title={label} aria-pressed={shader===id}
+      className={shader===id?"shader-option selected":"shader-option"} onClick={()=>onSelect(id)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
+      <span>{label}</span>
+    </button>)}
+  </nav>;
+}

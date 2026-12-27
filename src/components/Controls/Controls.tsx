@@ -15,7 +15,7 @@ const Controls = () => {
 
   useEffect(() => {
     // Animação GSAP para o lookAt
-    gsap.to(lookAtTarget, {
+    const tween = gsap.to(lookAtTarget, {
       x: finalLookAt[0],
       y: finalLookAt[1],
       z: finalLookAt[2],
@@ -32,6 +32,7 @@ const Controls = () => {
       repeatDelay: 5,
       ease: "power2.inOut",
     });
+    return () => { tween.kill(); };
   }, [camera]);
 
 
@@ -39,3 +40,4 @@ const Controls = () => {
 };
 
 export default Controls;
+

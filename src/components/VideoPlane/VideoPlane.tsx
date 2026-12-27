@@ -3,25 +3,21 @@ import { useThree } from "@react-three/fiber";
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterMaterialVideoChroma } from "../../materials/FilterMaterialVideoChroma";
 import { FilterMaterialVideoEdge } from "../../materials/FilterMaterialVideoEdge";
-import { useControls } from "leva";
+import { FlowSettings, isFlowMode } from "../../materials/flowSettings";
+import { FilterMaterialVideoFlow } from "../../materials/FilterMaterialVideoFlow";
 import { FilterMaterialVideoTrail } from "../../materials/FilterMaterialVideoTrail";
 
 export const VideoPlane = ({
   userMedia,
   shader,
+  mirrorHorizontal,
+  flowSettings,
 }: {
   userMedia: MediaStream;
   shader?: string;
+  mirrorHorizontal: boolean;
+  flowSettings: FlowSettings;
 }) => {
-  const { shaderControl } = useControls({
-    shaderControl: {
-      value: "edge",
-      options: ["chroma", "edge", "trail"],
-    },
-  });
-
-  shader = shader || shaderControl;
-
   // O vídeo decodificado já leva em conta a orientação da câmera.
   const texture = useVideoTexture(userMedia);
   const video: HTMLVideoElement = texture.image;
@@ -43,7 +39,7 @@ export const VideoPlane = ({
     * initialDistance.current / viewport.distance;
 
   return (
-    <mesh scale={[width * scale, height * scale, 1]} position={[0, 0, 0]}>
+    <mesh scale={[(mirrorHorizontal ? -1 : 1) * width * scale, height * scale, 1]} position={[0, 0, 0]}>
       <planeGeometry />
 
       {shader === "chroma" && <FilterMaterialVideoChroma texture={texture} />}
@@ -51,6 +47,8 @@ export const VideoPlane = ({
         <FilterMaterialVideoEdge texture={texture} resolution={resolution} />
       )}
       {shader === "trail" && <FilterMaterialVideoTrail texture={texture} />}
+      {isFlowMode(shader) && <FilterMaterialVideoFlow key={shader} texture={texture} resolution={resolution} mode={shader} mirrorHorizontal={mirrorHorizontal} settings={flowSettings}/>}
     </mesh>
   );
 };
+

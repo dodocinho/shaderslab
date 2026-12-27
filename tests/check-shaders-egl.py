@@ -1,0 +1,133 @@
+import ctypes as C, os
+from pathlib import Path
+os.environ['EGL_PLATFORM']='surfaceless'
+E=C.CDLL('libEGL.so.1'); G=C.CDLL('libGLESv2.so.2')
+p=C.c_void_p; i=C.c_int; u=C.c_uint
+def fn(lib,name,rt,args):
+ f=getattr(lib,name); f.restype=rt; f.argtypes=args;return f
+d=fn(E,'eglGetDisplay',p,[p])(None)
+major=i();minor=i()
+assert fn(E,'eglInitialize',u,[p,C.POINTER(i),C.POINTER(i)])(d,C.byref(major),C.byref(minor)), 'EGL initialize'
+assert fn(E,'eglBindAPI',u,[u])(0x30A0)
+attrs=(i*9)(0x3033,1,0x3040,4,0x3024,8,0x3023,8,0x3038)
+cfg=p();n=i()
+assert fn(E,'eglChooseConfig',u,[p,C.POINTER(i),C.POINTER(p),i,C.POINTER(i)])(d,attrs,C.byref(cfg),1,C.byref(n)) and n.value
+surface=fn(E,'eglCreatePbufferSurface',p,[p,p,C.POINTER(i)])(d,cfg,(i*5)(0x3057,32,0x3056,32,0x3038))
+ctx=fn(E,'eglCreateContext',p,[p,p,p,C.POINTER(i)])(d,cfg,None,(i*3)(0x3098,2,0x3038))
+assert ctx and surface and fn(E,'eglMakeCurrent',u,[p,p,p,p])(d,surface,surface,ctx)
+create=fn(G,'glCreateShader',u,[u]); source=fn(G,'glShaderSource',None,[u,i,C.POINTER(C.c_char_p),C.POINTER(i)]); compile=fn(G,'glCompileShader',None,[u]); get=fn(G,'glGetShaderiv',None,[u,u,C.POINTER(i)]); log=fn(G,'glGetShaderInfoLog',None,[u,i,C.POINTER(i),C.c_char_p])
+def shader(kind,src,name):
+ h=create(kind);b=C.c_char_p(src.encode());source(h,1,C.byref(b),None);compile(h);ok=i();get(h,0x8B81,C.byref(ok))
+ if not ok.value:
+  buf=C.create_string_buffer(16384);log(h,len(buf),None,buf);raise Exception(name+': '+buf.value.decode())
+ return h
+vs=shader(0x8B31,'precision highp float;attribute vec3 position;attribute vec2 uv;\n'+Path('src/shaders/flow/pass.vert.glsl').read_text(),'vertex')
+programs={}
+for f in sorted(Path('src/shaders/flow').glob('*.frag.glsl')):
+ fs=shader(0x8B30,'precision highp float;\n'+f.read_text(),f.name)
+ prog=fn(G,'glCreateProgram',u,[])()
+ attach=fn(G,'glAttachShader',None,[u,u]);attach(prog,vs);attach(prog,fs)
+ fn(G,'glLinkProgram',None,[u])(prog);ok=i();fn(G,'glGetProgramiv',None,[u,u,C.POINTER(i)])(prog,0x8B82,C.byref(ok))
+ if not ok.value:
+  buf=C.create_string_buffer(16384);fn(G,'glGetProgramInfoLog',None,[u,i,C.POINTER(i),C.c_char_p])(prog,len(buf),None,buf);raise Exception(f.name+': '+buf.value.decode())
+ programs[f.stem.split('.')[0]]=prog
+ print(f.name,'compiled and linked (OpenGL ES 2)')
+
+# Render small deterministic input textures on actual GLES2 shaders.
+import math
+S=32
+gl=lambda name,rt,args:fn(G,name,rt,args)
+texgen=gl('glGenTextures',None,[i,C.POINTER(u)])
+bindtex=gl('glBindTexture',None,[u,u])
+texparam=gl('glTexParameteri',None,[u,u,i])
+teximage=gl('glTexImage2D',None,[u,i,i,i,i,i,u,u,p])
+def texture(pixels=None):
+ t=u();texgen(1,C.byref(t));bindtex(0x0DE1,t)
+ for key,val in [(0x2801,0x2600),(0x2800,0x2600),(0x2802,0x812F),(0x2803,0x812F)]:texparam(0x0DE1,key,val)
+ data=(C.c_ubyte*len(pixels))(*pixels) if pixels is not None else None
+ teximage(0x0DE1,0,0x1908,S,S,0,0x1908,0x1401,data)
+ return t.value
+fbo=u();gl('glGenFramebuffers',None,[i,C.POINTER(u)])(1,C.byref(fbo))
+gl('glBindFramebuffer',None,[u,u])(0x8D40,fbo)
+positions=(C.c_float*8)(-1,-1,1,-1,-1,1,1,1)
+uvs=(C.c_float*8)(0,0,1,0,0,1,1,1)
+def render(program,textures,uniforms):
+ dest=texture()
+ gl('glFramebufferTexture2D',None,[u,u,u,u,i])(0x8D40,0x8CE0,0x0DE1,dest,0)
+ assert gl('glCheckFramebufferStatus',u,[u])(0x8D40)==0x8CD5
+ gl('glViewport',None,[i,i,i,i])(0,0,S,S)
+ gl('glUseProgram',None,[u])(program)
+ loc=gl('glGetUniformLocation',i,[u,C.c_char_p])
+ for idx,(name,tex) in enumerate(textures.items()):
+  gl('glActiveTexture',None,[u])(0x84C0+idx);bindtex(0x0DE1,tex)
+  gl('glUniform1i',None,[i,i])(loc(program,name.encode()),idx)
+ for name,val in uniforms.items():
+  n=loc(program,name.encode())
+  if isinstance(val,tuple):gl('glUniform2f',None,[i,C.c_float,C.c_float])(n,*val)
+  else:gl('glUniform1f',None,[i,C.c_float])(n,val)
+ attrib=gl('glGetAttribLocation',i,[u,C.c_char_p])
+ for name,data in [('position',positions),('uv',uvs)]:
+  index=attrib(program,name.encode())
+  if index>=0:
+   gl('glEnableVertexAttribArray',None,[u])(index)
+   gl('glVertexAttribPointer',None,[u,i,u,C.c_ubyte,i,p])(index,2,0x1406,0,0,data)
+ gl('glDrawArrays',None,[u,i,i])(5,0,4)
+ arr=(C.c_ubyte*(S*S*4))()
+ gl('glReadPixels',None,[i,i,i,i,u,u,p])(0,0,S,S,0x1908,0x1401,arr)
+ assert gl('glGetError',u,[])()==0
+ return dest,bytes(arr)
+def rgba(fn):
+ out=[]
+ for y in range(S):
+  for x in range(S):out.extend(fn(x,y))
+ return out
+def at(arr,x,y):
+ return tuple(arr[(y*S+x)*4:(y*S+x+1)*4])
+def gray(v):return (v,v,v,255)
+texel=(1/S,1/S)
+uniforms={'texel':texel,'useEdges':1,'edgeGain':1.5}
+_,flat=render(programs['capture'],{'cameraMap':texture(rgba(lambda x,y:gray(128)))},uniforms)
+assert max(flat[::4])==0,'flat field should have zero edges'
+_,step=render(programs['capture'],{'cameraMap':texture(rgba(lambda x,y:gray(0 if x<16 else 255)))},uniforms)
+assert at(step,15,16)[0]>200 and at(step,5,16)[0]==0,'Sobel detects vertical edge'
+def pattern(x,y):
+ return gray(round(128+45*math.sin(x*.55)+35*math.sin(y*.42)+26*math.sin((x+y)*.37)))
+prev,_=render(programs['capture'],{'cameraMap':texture(rgba(pattern))},uniforms)
+curr,_=render(programs['capture'],{'cameraMap':texture(rgba(lambda x,y:pattern(x-1,y)))},uniforms)
+flow_uniforms={'texel':texel,'sensitivity':1,'noiseFloor':0.001,'valid':1}
+_,static_flow=render(programs['optical'],{'currentFrame':prev,'previousFrame':prev},flow_uniforms)
+assert at(static_flow,16,16)==(128,128,0,255),'stationary input has exact zero motion'
+_,motion=render(programs['optical'],{'currentFrame':curr,'previousFrame':prev},flow_uniforms)
+vectors=[at(motion,x,y) for x in range(5,27) for y in range(5,27)]
+moving=[v for v in vectors if v[2]>5]
+assert len(moving)>100,'moving outline should produce a vector field'
+assert sum(v[0]-128 for v in moving)/len(moving)>3,'moving outline should point right'
+print('Sobel and Lucas–Kanade: flat, stationary and translated inputs passed.')
+
+def packed(t):
+ q=round(max(0,min(1,t))*65535)
+ return (q>>8,q&255,0,255)
+def unpack(v):return (v[0]*256+v[1])/65535
+old=texture(rgba(lambda x,y:packed(1 if (x,y)==(10,15) else 0)))
+# Encode +2 pixels per video frame.
+flow=texture(rgba(lambda x,y:(160,128,128,255)))
+temp_uniforms={'texel':texel,'dt':1/30,'heating':0,'cooling':0,'diffusion':0,'activeFlow':1,'reset':0,'advectionStrength':1,'frameInterval':1/30}
+_,advection=render(programs['temperature'],{'oldHeat':old,'flow':flow},temp_uniforms)
+assert unpack(at(advection,12,15))>0.95,'heat must move right by two pixels'
+assert unpack(at(advection,10,15))<0.05,'original heat should be transported'
+_,normal=render(programs['temperature'],{'oldHeat':old,'flow':flow},{**temp_uniforms,'advectionStrength':0})
+assert unpack(at(normal,10,15))>.99 and unpack(at(normal,12,15))==0,'normal heat mode must not advect'
+_,cleared=render(programs['temperature'],{'oldHeat':old,'flow':flow},{**temp_uniforms,'reset':1})
+assert max(cleared[::4])==0 and max(cleared[1::4])==0,'reset clears heat'
+print('Advection: transported, non-transported, and cleared heat passed.')
+
+# The display hue follows the reflected horizontal vector without changing heat.
+flow_r=texture(rgba(lambda x,y:(190,128,255,255)))
+_,direct=render(programs['display'],{'map':flow_r},{'heatMode':0,'flowActive':1,'mirrorHorizontal':0})
+_,mirror=render(programs['display'],{'map':flow_r},{'heatMode':0,'flowActive':1,'mirrorHorizontal':1})
+assert at(direct,15,15)[0]>240 and at(direct,15,15)[1]<10
+assert at(mirror,15,15)[0]<10 and at(mirror,15,15)[1]>240 and at(mirror,15,15)[2]>240
+_,heat_direct=render(programs['display'],{'map':old},{'heatMode':1,'flowActive':1,'mirrorHorizontal':0})
+_,heat_mirror=render(programs['display'],{'map':old},{'heatMode':1,'flowActive':1,'mirrorHorizontal':1})
+assert heat_direct==heat_mirror
+print('Mirror: reflected optical flow hue and unchanged heat palette passed.')

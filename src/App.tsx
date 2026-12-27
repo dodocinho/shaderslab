@@ -1,65 +1,64 @@
 import { Canvas } from "@react-three/fiber";
-import { Leva, useControls } from "leva";
+import { button, Leva, useControls } from "leva";
 import { Perf } from "r3f-perf";
+import { Component, useState, type ReactNode } from "react";
 import "./App.css";
 import Camera from "./components/Camera/Camera";
 import Controls from "./components/Controls/Controls";
 import { ProjectInfo } from "./components/ProjectInfo/ProjectInfo";
 import { WebCamVideoPlane } from "./components/WebCamVideoPlane/WebCamVideoPlane";
+import { ShaderPicker, shaderOptions, ShaderId } from "./components/ShaderPicker/ShaderPicker";
+import { FlowInput, FlowSettings, isFlowMode } from "./materials/flowSettings";
 
-function App() {
-  const { showDebug } = useControls(
-    {
-      showDebug: false,
-    },
-    {
-      collapsed: true,
-      position: "bottom-right",
-    }
-  );
-  console.log("showDebug", showDebug);
-
-  return (
-    <>
-      <Canvas>
-        {/* <Environment 
-          background={true}
-          files={'./hdr/orbital_sunset.hdr'}
-        /> */}
-        {/* <group position={[0, 0, 100]}>
-          <VegasSphere />
-        </group> */}
-        {/* <group position={[0, 0, 0]}>
-          <VegasPlane />
-        </group> */}
-        {/* Camera */}
-        <Camera />
-
-        <ambientLight intensity={0.5} />
-
-        <WebCamVideoPlane />
-
-        {/* <WebCamVideoPlane shader="trail" /> */}
-
-        <Controls />
-        {showDebug && <Perf position="bottom-left" />}
-      </Canvas>
-      <div
-        style={{
-          position: "absolute",
-          bottom: 20,
-          left: 20,
-          zIndex: 2,
-        }}
-      >
-        <Leva fill collapsed hideCopyButton />
-      </div>
-      <ProjectInfo
-        title="shaderslab"
-        gitHubUrl="https://github.com/evandrododo/shaderslab"
-      />
-    </>
-  );
+class CanvasBoundary extends Component<{children:ReactNode},{failed:boolean}> {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){
+    if(this.state.failed) return <div className="camera-status" role="alert">WebGL indisponível neste navegador. Abra o laboratório em um navegador com aceleração gráfica.</div>;
+    return this.props.children;
+  }
 }
-
+function App() {
+  const [{showDebug,shaderControl,mirrorHorizontal},set] = useControls(()=>({
+    shaderControl:{value:"advection" as ShaderId,options:shaderOptions,label:"Shader"},
+    mirrorHorizontal:{value:true,label:"Espelhamento horizontal"},
+    showDebug:false,
+  }));
+  // The controls are mounted outside the rendering tree, independent of shader lifetime.
+  const [resetRevision,setResetRevision]=useState(0);
+  const optical=useControls("Optical Flow",{
+    flowInput:{value:"edges" as FlowInput,options:{Contorno:"edges",Luminosidade:"luminance"},label:"Fonte"},
+    edgeGain:{value:1.5,min:0.25,max:4,step:0.05,label:"Intensidade do contorno"},
+    sensitivity:{value:1.5,min:0.1,max:5,step:0.1,label:"Sensibilidade"},
+    noiseFloor:{value:0.015,min:0,max:0.12,step:0.001,label:"Filtro de ruído"},
+  },{render:get=>isFlowMode(get("shaderControl"))});
+  const thermal=useControls("Mapa de calor",{
+    heating:{value:2,min:0,max:8,step:0.1,label:"Aquecer"},
+    cooling:{value:0.65,min:0.05,max:3,step:0.05,label:"Resfriar"},
+    diffusion:{value:3,min:0,max:7,step:0.1,label:"Difusão"},
+    clear:button(()=>setResetRevision(v=>v+1)),
+  },{render:get=>get("shaderControl")==="heat"||get("shaderControl")==="advection"});
+  const advective=useControls("Advecção",{
+    advectionStrength:{value:2,min:0,max:8,step:0.1,label:"Transporte"},
+  },{render:get=>get("shaderControl")==="advection"});
+  const flowSettings:FlowSettings={...optical,...thermal,...advective,flowInput:optical.flowInput==="luminance"?"luminance":"edges",resetRevision};
+  const [cameraState,setCameraState]=useState("Aguardando acesso à câmera…");
+  const [attempt,setAttempt]=useState(0);
+  return <>
+    <CanvasBoundary><Canvas>
+      <Camera/>
+      <ambientLight intensity={0.5}/>
+      <WebCamVideoPlane key={attempt} shader={shaderControl} mirrorHorizontal={mirrorHorizontal} onStatus={setCameraState} flowSettings={flowSettings}/>
+      <Controls/>
+      {showDebug && <Perf position="bottom-left"/>}
+    </Canvas></CanvasBoundary>
+    <ShaderPicker shader={shaderControl} onSelect={id=>set({shaderControl:id})}/>
+    {cameraState && <div role="status" className="camera-status camera-message">
+      <span>{cameraState}</span>
+      {!cameraState.startsWith("Aguardando")&&<button onClick={()=>{setCameraState("Aguardando acesso à câmera…");setAttempt(v=>v+1);}}>Tentar novamente</button>}
+    </div>}
+    <div className="shader-config"><Leva fill collapsed hideCopyButton/></div>
+    <ProjectInfo title="shaderslab" gitHubUrl="https://github.com/dodocinho/shaderslab"/>
+  </>;
+}
 export default App;
