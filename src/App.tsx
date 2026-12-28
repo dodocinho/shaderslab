@@ -37,11 +37,17 @@ function App() {
     cooling:{value:0.65,min:0.05,max:3,step:0.05,label:"Resfriar"},
     diffusion:{value:3,min:0,max:7,step:0.1,label:"Difusão"},
     clear:button(()=>setResetRevision(v=>v+1)),
-  },{render:get=>get("shaderControl")==="heat"||get("shaderControl")==="advection"});
+  },{render:get=>get("shaderControl")==="heat"||get("shaderControl")==="advection"||get("shaderControl")==="viscosity"});
   const advective=useControls("Advecção",{
     advectionStrength:{value:2,min:0,max:8,step:0.1,label:"Transporte"},
-  },{render:get=>get("shaderControl")==="advection"});
-  const flowSettings:FlowSettings={...optical,...thermal,...advective,flowInput:optical.flowInput==="luminance"?"luminance":"edges",resetRevision};
+  },{render:get=>get("shaderControl")==="advection"||get("shaderControl")==="viscosity"});
+  const viscous=useControls("Viscosidade térmica",{
+    meltRange:{value:[0.25,0.75] as [number,number],min:0,max:1,step:0.01,label:"Fusão (T)",hint:"Temperaturas normalizadas de início e fim da fusão."},
+    coldMobility:{value:0.05,min:0,max:1,step:0.01,label:"Mob. fria",hint:"Multiplicador de velocidade abaixo da faixa de fusão. Zero bloqueia a advecção em áreas frias."},
+    hotMobility:{value:1,min:0,max:2,step:0.01,label:"Mob. quente",hint:"Multiplicador de velocidade acima da faixa de fusão. Um reproduz a advecção original."},
+    mobilityExponent:{value:2,min:0.25,max:8,step:0.25,label:"Curva",hint:"Expoente da transição: valores altos retardam a mobilidade durante a fusão."},
+  },{render:get=>get("shaderControl")==="viscosity"});
+  const flowSettings:FlowSettings={...optical,...thermal,...advective,...viscous,flowInput:optical.flowInput==="luminance"?"luminance":"edges",resetRevision};
   const [cameraState,setCameraState]=useState("Aguardando acesso à câmera…");
   const [attempt,setAttempt]=useState(0);
   return <>

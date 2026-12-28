@@ -32,7 +32,7 @@ canvas {
 .shader-option:hover {background:#343943;color:white;}
 .shader-option.selected {color:#fff;background:#37465a;border-color:#82b1ef;}
 .shader-option:focus-visible {outline:2px solid #abceff;outline-offset:2px;}
-.shader-config {position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:20px;z-index:2;max-width:calc(100vw - 40px);width:280px;}
+.shader-config {position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:20px;z-index:2;max-width:calc(100vw - 40px);width:280px;max-height:calc(100dvh - 100px);overflow:auto;}
 .camera-status {position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#e4e6ed;background:#1b1d24;padding:15px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;max-width:80vw;display:flex;flex-direction:column;gap:10px;}
 .camera-status button {cursor:pointer;border:1px solid #65738a;background:#303c4f;color:#fff;border-radius:6px;padding:8px;font:inherit;}
 @media(max-width:480px){.shader-option{font-size:.65rem;padding:7px 4px;gap:4px}.shader-option svg{width:21px;height:21px}.shader-picker{gap:2px; width:calc(100vw - 16px)}.shader-config{left:10px;bottom:10px;max-width:calc(100vw - 65px)}}
@@ -43,3 +43,5 @@ canvas {
   .shader-option {white-space:normal;line-height:1.1;min-height:53px;padding:6px 2px;}
   .shader-option span {min-height:2.2em;display:flex;align-items:center;text-align:center;justify-content:center;}
 }
+
+@media(max-width:400px){.shader-option{font-size:.60rem;overflow-wrap:anywhere;}.shader-option svg{flex-shrink:0;}}

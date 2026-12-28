@@ -131,3 +131,31 @@ _,heat_direct=render(programs['display'],{'map':old},{'heatMode':1,'flowActive':
 _,heat_mirror=render(programs['display'],{'map':old},{'heatMode':1,'flowActive':1,'mirrorHorizontal':1})
 assert heat_direct==heat_mirror
 print('Mirror: reflected optical flow hue and unchanged heat palette passed.')
+
+# Thermal viscosity is a separate shader. With no diffusion or cooling, varying
+# mobility changes only the backtrace, never the heat source.
+viscosity_uniforms={**temp_uniforms,'meltRange':(0.25,0.75),'coldMobility':0,
+                    'hotMobility':1,'mobilityExponent':2}
+# Ramp puts all cold texels below freezing and all hot texels above melting.
+cold=texture(rgba(lambda x,y:packed(0.05+x*0.004)))
+hot=texture(rgba(lambda x,y:packed(0.8+x*0.004)))
+_,cold_result=render(programs['viscosity'],{'oldHeat':cold,'flow':flow},viscosity_uniforms)
+_,cold_plain=render(programs['temperature'],{'oldHeat':cold,'flow':flow},{**temp_uniforms,'advectionStrength':0})
+assert cold_result==cold_plain,'zero cold mobility must immobilize cold heat'
+_,hot_result=render(programs['viscosity'],{'oldHeat':hot,'flow':flow},viscosity_uniforms)
+_,hot_plain=render(programs['temperature'],{'oldHeat':hot,'flow':flow},temp_uniforms)
+assert hot_result==hot_plain,'unit hot mobility must reproduce normal advection'
+# Destination at T=0.5; smoothstep=0.5, exponent 2 gives mobility=0.25.
+ramp=texture(rgba(lambda x,y:packed(0.5+(x-16)*0.01)))
+_,quarter=render(programs['viscosity'],{'oldHeat':ramp,'flow':flow},viscosity_uniforms)
+_,half=render(programs['viscosity'],{'oldHeat':ramp,'flow':flow},{**viscosity_uniforms,'mobilityExponent':1})
+assert abs(unpack(at(quarter,16,16))-0.495)<0.0005,'quarter-mobility backtrace'
+assert abs(unpack(at(half,16,16))-0.49)<0.0005,'half-mobility backtrace'
+_,reheated=render(programs['viscosity'],{'oldHeat':cold,'flow':flow},{**viscosity_uniforms,'heating':2})
+assert unpack(at(reheated,16,16))>unpack(at(cold_result,16,16))+0.03,'body heats immobilized cold material'
+_,no_flow=render(programs['viscosity'],{'oldHeat':hot,'flow':flow},{**viscosity_uniforms,'activeFlow':0})
+_,still_hot=render(programs['temperature'],{'oldHeat':hot,'flow':flow},{**temp_uniforms,'advectionStrength':0})
+assert no_flow==still_hot,'no motion must not transport heat'
+_,collapsed_range=render(programs['viscosity'],{'oldHeat':hot,'flow':flow},{**viscosity_uniforms,'meltRange':(1,1)})
+assert collapsed_range==still_hot,'collapsed melt range stays finite and behaves as a threshold'
+print('Viscosity: cold lock, hot transport, curve, reheating, no motion and collapsed range passed.')

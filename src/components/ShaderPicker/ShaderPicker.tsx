@@ -1,7 +1,8 @@
-export const shaderOptions = { "Advecção":"advection", "Mapa de calor":"heat", "Optical Flow":"flow", Contorno:"edge", "Fade / Trail":"trail", "Chroma Key":"chroma" } as const;
+export const shaderOptions = { "Advecção":"advection", "Viscosidade":"viscosity", "Mapa de calor":"heat", "Optical Flow":"flow", Contorno:"edge", "Fade / Trail":"trail", "Chroma Key":"chroma" } as const;
 export type ShaderId = typeof shaderOptions[keyof typeof shaderOptions];
 const entries: {id:ShaderId; label:string; icon:JSX.Element}[] = [
   {id:"advection",label:"Advecção",icon:<><path d="M3 6c4-5 9 5 13 0s4-1 5 0M3 12c5-5 8 5 13 0s4-1 5 0M3 18c6-5 9 5 13 0s4-1 5 0"/><path d="m18 9 3 3-3 3"/></>},
+  {id:"viscosity",label:"Viscosidade",icon:<><path d="M12 2c2 4 7 9 7 13a7 7 0 0 1-14 0c0-4 5-9 7-13Z"/><path d="M8 16c0 2 1 3 3 3m-1-7 2 2 3-3"/></>},
   {id:"heat",label:"Mapa de calor",icon:<><path d="M12 22c-5 0-8-4-7-8 0-3 3-5 4-8 1 2 2 3 2 5 2-2 4-5 4-9 4 4 6 8 5 13-1 4-4 7-8 7Z"/><path d="M12 22c-3-2-3-5 0-8 3 3 4 6 0 8"/></>},
   {id:"flow",label:"Optical Flow",icon:<><path d="M3 6h12m-3-3 3 3-3 3M7 12h14m-3-3 3 3-3 3M3 18h12m-3-3 3 3-3 3"/></>},
   {id:"edge",label:"Contorno",icon:<><path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4"/><path d="m6 15 4-7 4 7 4-3"/></>},

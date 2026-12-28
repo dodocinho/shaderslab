@@ -5,12 +5,13 @@ import vertexShader from "../shaders/flow/pass.vert.glsl";
 import captureShader from "../shaders/flow/capture.frag.glsl";
 import flowShader from "../shaders/flow/optical.frag.glsl";
 import heatShader from "../shaders/flow/temperature.frag.glsl";
+import viscosityShader from "../shaders/flow/viscosity.frag.glsl";
 import displayShader from "../shaders/flow/display.frag.glsl";
 import { FlowInput, FlowMode, FlowSettings } from "./flowSettings";
 
 type Props = { texture: THREE.VideoTexture; resolution: [number, number]; mode: FlowMode; mirrorHorizontal:boolean; settings: FlowSettings };
 
-function makePipeline(width: number, height: number, texture: THREE.VideoTexture) {
+function makePipeline(width: number, height: number, texture: THREE.VideoTexture, mode: FlowMode) {
   const target = () => new THREE.WebGLRenderTarget(width, height, {
     minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
     depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
@@ -26,7 +27,7 @@ function makePipeline(width: number, height: number, texture: THREE.VideoTexture
     });
   const capture = pass(captureShader,{cameraMap:texture,texel,useEdges:1,edgeGain:1.5});
   const optical = pass(flowShader,{currentFrame:frames[0].texture,previousFrame:frames[1].texture,texel,sensitivity:1.5,noiseFloor:0.015,valid:0});
-  const temperature = pass(heatShader,{oldHeat:heat[0].texture,flow:flow.texture,texel,dt:0,heating:2,cooling:0.65,diffusion:3,activeFlow:0,reset:1,advectionStrength:0,frameInterval:1/30});
+  const temperature = pass(mode==="viscosity"?viscosityShader:heatShader,{oldHeat:heat[0].texture,flow:flow.texture,texel,dt:0,heating:2,cooling:0.65,diffusion:3,activeFlow:0,reset:1,advectionStrength:0,frameInterval:1/30,meltRange:new THREE.Vector2(0.25,0.75),coldMobility:0.05,hotMobility:1,mobilityExponent:2});
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const geometry = new THREE.PlaneGeometry(2,2);
@@ -55,7 +56,7 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
   const width=Math.max(2,Math.round(resolution[0]*factor));
   const height=Math.max(2,Math.round(resolution[1]*factor));
   useEffect(()=>{
-    const p=makePipeline(width,height,texture);
+    const p=makePipeline(width,height,texture,mode);
     pipeline.current=p;
     reset.current=true;
     const video=texture.image as HTMLVideoElement;
@@ -77,7 +78,7 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
       displayUniforms.map.value=null;
       p.dispose();
     };
-  },[texture,width,height,displayUniforms]);
+  },[texture,width,height,displayUniforms,mode]);
   useFrame((state,delta)=>{
     const p=pipeline.current, material=display.current;
     if(!p||!material) return;
@@ -116,7 +117,13 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
         u.dt.value=dt;u.heating.value=settings.heating??2;
         u.cooling.value=settings.cooling??0.65;u.diffusion.value=settings.diffusion??3;
         u.activeFlow.value=active;
-        u.advectionStrength.value=mode==="advection"?(settings.advectionStrength??2):0;
+        u.advectionStrength.value=mode==="advection"||mode==="viscosity"?(settings.advectionStrength??2):0;
+        if(mode==="viscosity"){
+          u.meltRange.value.set(...(settings.meltRange??[0.25,0.75]));
+          u.coldMobility.value=settings.coldMobility??0.05;
+          u.hotMobility.value=settings.hotMobility??1;
+          u.mobilityExponent.value=settings.mobilityExponent??2;
+        }
         u.frameInterval.value=p.frameInterval;
         u.reset.value=reset.current?1:0;
         const next=1-p.heatIndex;
