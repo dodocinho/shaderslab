@@ -3,8 +3,14 @@ uniform sampler2D cameraMap;
 uniform vec2 texel;
 uniform float useEdges;
 uniform float edgeGain;
+uniform float testPattern;
+uniform float offsetPixels;
 varying vec2 vUv;
 float luminance(vec2 p) {
+  if(testPattern>0.5){
+    vec2 q=p/texel-vec2(offsetPixels,0.0);
+    return 0.5+0.18*sin(q.x*0.55)+0.14*sin(q.y*0.42)+0.1*sin((q.x+q.y)*0.37);
+  }
   return dot(texture2D(cameraMap,p).rgb,vec3(0.299,0.587,0.114));
 }
 void main() {

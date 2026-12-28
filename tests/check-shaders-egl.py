@@ -96,7 +96,7 @@ prev,_=render(programs['capture'],{'cameraMap':texture(rgba(pattern))},uniforms)
 curr,_=render(programs['capture'],{'cameraMap':texture(rgba(lambda x,y:pattern(x-1,y)))},uniforms)
 flow_uniforms={'texel':texel,'sensitivity':1,'noiseFloor':0.001,'valid':1}
 _,static_flow=render(programs['optical'],{'currentFrame':prev,'previousFrame':prev},flow_uniforms)
-assert at(static_flow,16,16)==(128,128,0,255),'stationary input has exact zero motion'
+assert at(static_flow,16,16)==(128,128,0,0),'stationary input has exact zero motion'
 _,motion=render(programs['optical'],{'currentFrame':curr,'previousFrame':prev},flow_uniforms)
 vectors=[at(motion,x,y) for x in range(5,27) for y in range(5,27)]
 moving=[v for v in vectors if v[2]>5]
@@ -159,3 +159,23 @@ assert no_flow==still_hot,'no motion must not transport heat'
 _,collapsed_range=render(programs['viscosity'],{'oldHeat':hot,'flow':flow},{**viscosity_uniforms,'meltRange':(1,1)})
 assert collapsed_range==still_hot,'collapsed melt range stays finite and behaves as a threshold'
 print('Viscosity: cold lock, hot transport, curve, reheating, no motion and collapsed range passed.')
+
+# Low-contrast one-pixel translation: old threshold suppressed all motion.
+def dim(x,y):return gray(round(32+.3*(pattern(x,y)[0]-128)/4))
+def capture_at(n,test):
+ return render(programs['capture'],{'cameraMap':texture(rgba(lambda x,y:dim(x-n,y)))},
+               {**uniforms,'testPattern':test,'offsetPixels':n})[0]
+for test in (0,1):
+ pair={'previousFrame':capture_at(0,test),'currentFrame':capture_at(1,test)}
+ params={**flow_uniforms,'sensitivity':1.5,'noiseFloor':.006}
+ target,data=render(programs['optical'],pair,params)
+ count=sum(m>0 for m in data[2::4])
+ assert count>60 and max(data[3::4])>0
+ assert sum(r-128 for r in data[::4])>0
+ print('Synthetic' if test else 'Dim',count,'moving pixels, positive horizontal velocity')
+ for view in range(4):
+  _,out=render(programs['display'],{'map':pair['currentFrame'] if view==1 else target},
+               {'heatMode':0,'flowActive':1,'mirrorHorizontal':1,'debugView':view})
+  assert max(out[1::4])>0 or max(out[0::4])>0
+ _,invalid=render(programs['optical'],pair,{**params,'valid':0})
+ assert max(invalid[2::4])==max(invalid[3::4])==0

@@ -29,10 +29,12 @@ function App() {
   // The controls are mounted outside the rendering tree, independent of shader lifetime.
   const [resetRevision,setResetRevision]=useState(0);
   const optical=useControls("Optical Flow",{
-    flowInput:{value:"edges" as FlowInput,options:{Contorno:"edges",Luminosidade:"luminance"},label:"Fonte"},
+    flowTest:{value:false,label:"Teste vetorial",render:get=>get("shaderControl")==="flow"},
+    flowView:{value:0,options:{"Vetores":0,"Entrada":1,"Diferença":2,"Magnitude":3},label:"Ver passe",render:get=>get("shaderControl")==="flow"},
+    flowInput:{value:"luminance" as FlowInput,options:{Luminosidade:"luminance",Contorno:"edges"},label:"Fonte"},
     edgeGain:{value:1.5,min:0.25,max:4,step:0.05,label:"Intensidade do contorno"},
     sensitivity:{value:1.5,min:0.1,max:5,step:0.1,label:"Sensibilidade"},
-    noiseFloor:{value:0.015,min:0,max:0.12,step:0.001,label:"Filtro de ruído"},
+    noiseFloor:{value:0.006,min:0,max:0.12,step:0.001,label:"Filtro de ruído"},
   },{render:get=>isFlowMode(get("shaderControl"))});
   const thermal=useControls("Mapa de calor",{
     heating:{value:2,min:0,max:8,step:0.1,label:"Aquecer"},
@@ -44,12 +46,12 @@ function App() {
     advectionStrength:{value:2,min:0,max:8,step:0.1,label:"Transporte"},
   },{render:get=>get("shaderControl")==="advection"||get("shaderControl")==="viscosity"});
   const viscous=useControls("Viscosidade térmica",{
-    meltRange:{value:[0.25,0.75] as [number,number],min:0,max:1,step:0.01,label:"Fusão (T)",hint:"Temperaturas normalizadas de início e fim da fusão."},
-    coldMobility:{value:0.05,min:0,max:1,step:0.01,label:"Mob. fria",hint:"Multiplicador de velocidade abaixo da faixa de fusão. Zero bloqueia a advecção em áreas frias."},
-    hotMobility:{value:1,min:0,max:2,step:0.01,label:"Mob. quente",hint:"Multiplicador de velocidade acima da faixa de fusão. Um reproduz a advecção original."},
-    mobilityExponent:{value:2,min:0.25,max:8,step:0.25,label:"Curva",hint:"Expoente da transição: valores altos retardam a mobilidade durante a fusão."},
+    meltRange:{value:[0.25,0.75] as [number,number],min:0,max:1,step:0.01,label:"Fusão (T)"},
+    coldMobility:{value:0.05,min:0,max:1,step:0.01,label:"Mob. fria"},
+    hotMobility:{value:1,min:0,max:2,step:0.01,label:"Mob. quente"},
+    mobilityExponent:{value:2,min:0.25,max:8,step:0.25,label:"Curva"},
   },{render:get=>get("shaderControl")==="viscosity"});
-  const flowSettings:FlowSettings={...optical,...thermal,...advective,...viscous,flowInput:optical.flowInput==="luminance"?"luminance":"edges",resetRevision};
+  const flowSettings:FlowSettings={...optical,...thermal,...advective,...viscous,flowInput:optical.flowInput==="edges"?"edges":"luminance",resetRevision};
   const [cameraState,setCameraState]=useState("Aguardando acesso à câmera…");
   const [attempt,setAttempt]=useState(0);
   const [gpuReport,setGpuReport]=useState<GpuReport>(initialGpuReport);
@@ -76,7 +78,7 @@ function App() {
       <GpuMonitor report={setGpuReport}/>
       <Camera/>
       <ambientLight intensity={0.5}/>
-      <WebCamVideoPlane key={attempt} shader={cameraPreview?"camera":shaderControl} mirrorHorizontal={mirrorHorizontal} onStatus={setCameraState} flowSettings={flowSettings} onVideoReport={setVideoReport} onPipelineReport={setPipelineReport} onPipelineError={onRenderError} light={light}/>
+      <WebCamVideoPlane key={attempt} shader={cameraPreview?"camera":shaderControl} mirrorHorizontal={mirrorHorizontal} onStatus={setCameraState} flowSettings={{...flowSettings,diagnostics:gpuOpen}} onVideoReport={setVideoReport} onPipelineReport={setPipelineReport} onPipelineError={onRenderError} light={light}/>
       <Controls/>
       {showDebug && <Perf position="bottom-left"/>}
     </Canvas></CanvasBoundary>

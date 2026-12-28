@@ -1,6 +1,9 @@
 export type FlowMode = "flow" | "heat" | "advection" | "viscosity";
 export type FlowInput = "edges" | "luminance";
 export type FlowSettings = {
+  flowTest: boolean;
+  flowView: number;
+  diagnostics?: boolean;
   flowInput: FlowInput;
   edgeGain: number;
   sensitivity: number;

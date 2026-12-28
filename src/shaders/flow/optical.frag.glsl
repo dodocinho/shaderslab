@@ -26,11 +26,11 @@ void main() {
   // Tikhonov regularization and a continuous noise gate.
   float a=xx+0.0005, c=yy+0.0005, det=max(a*c-xy*xy,1e-8);
   vec2 v=vec2(xy*yt-c*xt,xy*xt-a*yt)/det;
-  float gate=smoothstep(noiseFloor,noiseFloor+0.035,energy/9.0);
+  float gate=smoothstep(noiseFloor,noiseFloor+0.014,energy/9.0);
   v *= sensitivity*gate*valid;
   v *= min(1.0, 8.0/max(length(v),0.0001));
   float magnitude=clamp(length(v)/4.0,0.0,1.0);
-  // RG = signed velocity encoded into [0,1]; B = normalized magnitude.
+  // RG = signed velocity encoded into [0,1]; B = normalized magnitude, A = mean absolute temporal difference before gating.
   // Encode exactly zero as byte 128; 0.5 would round to a small nonzero velocity.
-  gl_FragColor=vec4((128.0+127.0*v/8.0)/255.0,magnitude,1.0);
+  gl_FragColor=vec4((128.0+127.0*v/8.0)/255.0,magnitude,energy*valid/9.0);
 }
