@@ -26,3 +26,7 @@ No modo Viscosidade, um fragment shader separado multiplica a velocidade de adve
 Esta é uma primeira aproximação de movimento e calor, não um solver completo de Navier–Stokes. Lucas–Kanade local não é ideal para grandes deslocamentos ou regiões sem textura. Ao trocar de modo, os buffers são reinicializados, mas os ajustes permanecem durante a sessão. Advecção é o modo inicial. A opção de espelhamento horizontal, ativa por padrão, inverte a visualização de todos os shaders, incluindo a direção representada pelas cores do Optical Flow. A câmera é processada no dispositivo; nenhum frame é enviado ao servidor.
 
 O código-fonte também é mantido no repositório dodocinho/shaderslab.
+
+## Diagnóstico de GPU
+
+O botão GPU mostra o contexto ativo, o renderer informado pelo navegador, a versão do GLSL, os erros de criação/compilação e a perda de contexto, sem enviar dados. O modo leve limita o DPR a 1; reiniciar o render recria a câmera e o contexto sem alterar os controles. O renderer pode ser mascarado por proteção de privacidade.

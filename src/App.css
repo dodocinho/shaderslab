@@ -45,3 +45,16 @@ canvas {
 }
 
 @media(max-width:400px){.shader-option{font-size:.60rem;overflow-wrap:anywhere;}.shader-option svg{flex-shrink:0;}}
+
+.gpu-diagnostic{position:absolute;right:12px;bottom:52px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font:13px/1.4 system-ui,sans-serif;color:#e1e4ee;pointer-events:none}
+.gpu-diagnostic button,.gpu-panel{pointer-events:auto}
+.gpu-diagnostic button{font:inherit;color:#edf1ff;background:#252e3d;border:1px solid #526178;padding:7px 10px;border-radius:7px;cursor:pointer}
+.gpu-panel{order:-1;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 150px);overflow:auto;box-sizing:border-box;background:#171b24;border:1px solid #495366;border-radius:10px;padding:12px;box-shadow:0 8px 24px #0006}
+.gpu-panel header,.gpu-actions{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.gpu-panel header button{padding:2px 8px}
+.gpu-panel dl{margin:8px 0}
+.gpu-panel dl div{display:grid;grid-template-columns:100px 1fr;gap:6px;border-bottom:1px solid #353b47;padding:4px 0}
+.gpu-panel dt{color:#aeb9ca}
+.gpu-panel dd{margin:0;overflow-wrap:anywhere;user-select:text}
+.gpu-error{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;background:#362127;padding:8px;border-radius:5px;color:#ffbabd;user-select:text}
+.gpu-light{display:flex;align-items:center;gap:8px;margin:8px 0}.gpu-panel small{display:block;color:#aeb9ca;margin-top:8px}

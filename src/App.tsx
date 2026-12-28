@@ -9,12 +9,14 @@ import { ProjectInfo } from "./components/ProjectInfo/ProjectInfo";
 import { WebCamVideoPlane } from "./components/WebCamVideoPlane/WebCamVideoPlane";
 import { ShaderPicker, shaderOptions, ShaderId } from "./components/ShaderPicker/ShaderPicker";
 import { FlowInput, FlowSettings, isFlowMode } from "./materials/flowSettings";
+import { createLabRenderer, GpuDiagnostics, GpuMonitor, initialGpuReport, type GpuReport } from "./components/GpuDiagnostics/GpuDiagnostics";
 
-class CanvasBoundary extends Component<{children:ReactNode},{failed:boolean}> {
+class CanvasBoundary extends Component<{children:ReactNode; onError:(error:Error)=>void},{failed:boolean}> {
   state={failed:false};
   static getDerivedStateFromError(){return {failed:true};}
+  componentDidCatch(error:Error){this.props.onError(error);}
   render(){
-    if(this.state.failed) return <div className="camera-status" role="alert">WebGL indisponível neste navegador. Abra o laboratório em um navegador com aceleração gráfica.</div>;
+    if(this.state.failed) return <div className="camera-status" role="alert">Falha na renderização. Abra o diagnóstico GPU para ver o erro do navegador.</div>;
     return this.props.children;
   }
 }
@@ -50,8 +52,22 @@ function App() {
   const flowSettings:FlowSettings={...optical,...thermal,...advective,...viscous,flowInput:optical.flowInput==="luminance"?"luminance":"edges",resetRevision};
   const [cameraState,setCameraState]=useState("Aguardando acesso à câmera…");
   const [attempt,setAttempt]=useState(0);
+  const [gpuReport,setGpuReport]=useState<GpuReport>(initialGpuReport);
+  const [gpuOpen,setGpuOpen]=useState(false);
+  const [light,setLight]=useState(false);
+  const [renderRevision,setRenderRevision]=useState(0);
+  function onRenderError(error:Error){
+    setGpuReport(old=>({...old,status:"error",error:error.message}));
+    setGpuOpen(true);
+  }
+  function restartRender(){
+    setGpuReport(initialGpuReport);
+    setCameraState("Aguardando acesso à câmera…");
+    setRenderRevision(v=>v+1);
+  }
   return <>
-    <CanvasBoundary><Canvas>
+    <CanvasBoundary key={renderRevision} onError={onRenderError}><Canvas gl={createLabRenderer} dpr={light?1:[1,2]}>
+      <GpuMonitor report={setGpuReport}/>
       <Camera/>
       <ambientLight intensity={0.5}/>
       <WebCamVideoPlane key={attempt} shader={shaderControl} mirrorHorizontal={mirrorHorizontal} onStatus={setCameraState} flowSettings={flowSettings}/>
@@ -64,6 +80,7 @@ function App() {
       {!cameraState.startsWith("Aguardando")&&<button onClick={()=>{setCameraState("Aguardando acesso à câmera…");setAttempt(v=>v+1);}}>Tentar novamente</button>}
     </div>}
     <div className="shader-config"><Leva fill collapsed hideCopyButton/></div>
+    <GpuDiagnostics report={gpuReport} shader={shaderControl} camera={cameraState} light={light} setLight={setLight} retry={restartRender} open={gpuOpen} setOpen={setGpuOpen}/>
     <ProjectInfo title="shaderslab" gitHubUrl="https://github.com/dodocinho/shaderslab"/>
   </>;
 }
