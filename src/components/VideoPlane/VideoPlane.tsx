@@ -1,5 +1,5 @@
-import { useVideoTexture } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { DoubleSide, VideoTexture } from "three";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterMaterialVideoChroma } from "../../materials/FilterMaterialVideoChroma";
 import { FilterMaterialVideoEdge } from "../../materials/FilterMaterialVideoEdge";
@@ -8,27 +8,38 @@ import { FilterMaterialVideoFlow } from "../../materials/FilterMaterialVideoFlow
 import { FilterMaterialVideoTrail } from "../../materials/FilterMaterialVideoTrail";
 
 export const VideoPlane = ({
-  userMedia,
+  texture,
   shader,
   mirrorHorizontal,
   flowSettings,
+  onPipelineReport,onPipelineError,light,
 }: {
-  userMedia: MediaStream;
+  texture: VideoTexture;
   shader?: string;
   mirrorHorizontal: boolean;
   flowSettings: FlowSettings;
+  onPipelineReport:(info:string)=>void; onPipelineError:(error:Error)=>void; light:boolean;
 }) => {
   // O vídeo decodificado já leva em conta a orientação da câmera.
-  const texture = useVideoTexture(userMedia);
+
   const video: HTMLVideoElement = texture.image;
   const [resolution, setResolution] = useState<[number, number]>();
   useLayoutEffect(() => {
     const update = () => setResolution([video.videoWidth, video.videoHeight]);
     update();
-    video.addEventListener("resize", update);
-    return () => video.removeEventListener("resize", update);
+    const events=["resize","loadedmetadata","loadeddata","playing"];
+    events.forEach(e=>video.addEventListener(e,update));
+    return () => events.forEach(e=>video.removeEventListener(e,update));
   }, [video]);
 
+  const lastUpload=useRef(-1);
+  // Explicitly mark the decoded video dirty even when a browser advertises
+  // requestVideoFrameCallback but stalls it on MediaStream video elements.
+  useFrame(()=>{
+    if(video.readyState>=2&&video.currentTime!==lastUpload.current){
+      lastUpload.current=video.currentTime;texture.needsUpdate=true;
+    }
+  },-2);
   const viewport = useThree((state) => state.viewport);
   const initialDistance = useRef(viewport.distance);
   if (!resolution || !resolution[0] || !resolution[1]) return null;
@@ -42,12 +53,13 @@ export const VideoPlane = ({
     <mesh scale={[(mirrorHorizontal ? -1 : 1) * width * scale, height * scale, 1]} position={[0, 0, 0]}>
       <planeGeometry />
 
+      {shader === "camera" && <meshBasicMaterial map={texture} side={DoubleSide} toneMapped={false}/>}
       {shader === "chroma" && <FilterMaterialVideoChroma texture={texture} />}
       {shader === "edge" && (
         <FilterMaterialVideoEdge texture={texture} resolution={resolution} />
       )}
       {shader === "trail" && <FilterMaterialVideoTrail texture={texture} />}
-      {isFlowMode(shader) && <FilterMaterialVideoFlow key={shader} texture={texture} resolution={resolution} mode={shader} mirrorHorizontal={mirrorHorizontal} settings={flowSettings}/>}
+      {isFlowMode(shader) && <FilterMaterialVideoFlow key={shader} texture={texture} resolution={resolution} mode={shader} mirrorHorizontal={mirrorHorizontal} settings={flowSettings} onPipelineReport={onPipelineReport} onPipelineError={onPipelineError} light={light}/>}
     </mesh>
   );
 };

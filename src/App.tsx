@@ -6,7 +6,7 @@ import "./App.css";
 import Camera from "./components/Camera/Camera";
 import Controls from "./components/Controls/Controls";
 import { ProjectInfo } from "./components/ProjectInfo/ProjectInfo";
-import { WebCamVideoPlane } from "./components/WebCamVideoPlane/WebCamVideoPlane";
+import { WebCamVideoPlane, type VideoReport } from "./components/WebCamVideoPlane/WebCamVideoPlane";
 import { ShaderPicker, shaderOptions, ShaderId } from "./components/ShaderPicker/ShaderPicker";
 import { FlowInput, FlowSettings, isFlowMode } from "./materials/flowSettings";
 import { createLabRenderer, GpuDiagnostics, GpuMonitor, initialGpuReport, type GpuReport } from "./components/GpuDiagnostics/GpuDiagnostics";
@@ -55,6 +55,11 @@ function App() {
   const [gpuReport,setGpuReport]=useState<GpuReport>(initialGpuReport);
   const [gpuOpen,setGpuOpen]=useState(false);
   const [light,setLight]=useState(false);
+  const [cameraPreview,setCameraPreview]=useState(false);
+  const [videoReport,setVideoReport]=useState<VideoReport>();
+  const [pipelineReport,setPipelineReport]=useState("");
+  function selectShader(id:ShaderId){setCameraPreview(false);setPipelineReport("");set({shaderControl:id});}
+  function setPreview(value:boolean){setPipelineReport("");setCameraPreview(value);}
   const [renderRevision,setRenderRevision]=useState(0);
   function onRenderError(error:Error){
     setGpuReport(old=>({...old,status:"error",error:error.message}));
@@ -62,6 +67,7 @@ function App() {
   }
   function restartRender(){
     setGpuReport(initialGpuReport);
+    setVideoReport(undefined);setPipelineReport("");
     setCameraState("Aguardando acesso à câmera…");
     setRenderRevision(v=>v+1);
   }
@@ -70,17 +76,17 @@ function App() {
       <GpuMonitor report={setGpuReport}/>
       <Camera/>
       <ambientLight intensity={0.5}/>
-      <WebCamVideoPlane key={attempt} shader={shaderControl} mirrorHorizontal={mirrorHorizontal} onStatus={setCameraState} flowSettings={flowSettings}/>
+      <WebCamVideoPlane key={attempt} shader={cameraPreview?"camera":shaderControl} mirrorHorizontal={mirrorHorizontal} onStatus={setCameraState} flowSettings={flowSettings} onVideoReport={setVideoReport} onPipelineReport={setPipelineReport} onPipelineError={onRenderError} light={light}/>
       <Controls/>
       {showDebug && <Perf position="bottom-left"/>}
     </Canvas></CanvasBoundary>
-    <ShaderPicker shader={shaderControl} onSelect={id=>set({shaderControl:id})}/>
+    <ShaderPicker shader={shaderControl} onSelect={selectShader}/>
     {cameraState && <div role="status" className="camera-status camera-message">
       <span>{cameraState}</span>
       {!cameraState.startsWith("Aguardando")&&<button onClick={()=>{setCameraState("Aguardando acesso à câmera…");setAttempt(v=>v+1);}}>Tentar novamente</button>}
     </div>}
     <div className="shader-config"><Leva fill collapsed hideCopyButton/></div>
-    <GpuDiagnostics report={gpuReport} shader={shaderControl} camera={cameraState} light={light} setLight={setLight} retry={restartRender} open={gpuOpen} setOpen={setGpuOpen}/>
+    <GpuDiagnostics report={gpuReport} shader={shaderControl} camera={cameraState} video={videoReport} pipeline={pipelineReport} preview={cameraPreview} setPreview={setPreview} light={light} setLight={setLight} retry={restartRender} open={gpuOpen} setOpen={setGpuOpen}/>
     <ProjectInfo title="shaderslab" gitHubUrl="https://github.com/dodocinho/shaderslab"/>
   </>;
 }

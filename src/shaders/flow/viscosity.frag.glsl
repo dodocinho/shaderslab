@@ -54,17 +54,12 @@ void main(){
       texel*0.5,1.0-texel*0.5);
   }
   // Backtrace the scalar field; diffusion then operates around that position.
-  float t;
-  float lap;
-  if(advectionStrength>0.0){
-    t=sampleHeatLinear(back);
-    lap=sampleHeatLinear(back+vec2(texel.x,0.0))+sampleHeatLinear(back-vec2(texel.x,0.0))
-      +sampleHeatLinear(back+vec2(0.0,texel.y))+sampleHeatLinear(back-vec2(0.0,texel.y))-4.0*t;
-  }else{
-    t=sampleHeat(vUv);
-    lap=sampleHeat(vUv+vec2(texel.x,0.0))+sampleHeat(vUv-vec2(texel.x,0.0))
-      +sampleHeat(vUv+vec2(0.0,texel.y))+sampleHeat(vUv-vec2(0.0,texel.y))-4.0*t;
-  }
+  float t=sampleHeatLinear(back);
+  // Use a nonnegative convex blend with the nearest-neighbour mean.
+  // Four reads instead of sixteen extra bilinear reads, at the cost of a
+  // slightly different diffusion discretization for fractional backtraces.
+  float lap=sampleHeat(back+vec2(texel.x,0.0))+sampleHeat(back-vec2(texel.x,0.0))
+    +sampleHeat(back+vec2(0.0,texel.y))+sampleHeat(back-vec2(0.0,texel.y))-4.0*t;
   float next=(t+min(diffusion*dt,0.24)*lap)*exp(-cooling*dt)+heating*m*dt;
   gl_FragColor=vec4(encode(next),0.0,1.0);
 }

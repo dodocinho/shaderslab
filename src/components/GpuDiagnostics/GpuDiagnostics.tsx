@@ -1,6 +1,7 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { WebGLRenderer } from "three";
+import type { VideoReport } from "../WebCamVideoPlane/WebCamVideoPlane";
 
 export type GpuReport = {
   status: "initializing" | "ready" | "lost" | "error";
@@ -73,13 +74,16 @@ export function GpuMonitor({ report }: { report: Dispatch<SetStateAction<GpuRepo
 }
 
 const statusLabels = {initializing:"Inicializando",ready:"Contexto WebGL ativo",lost:"Contexto perdido",error:"Erro detectado"};
-export function GpuDiagnostics({ report, shader, camera, light, setLight, retry, open, setOpen }: {
+export function GpuDiagnostics({ report, shader, camera, video, pipeline, preview, setPreview, light, setLight, retry, open, setOpen }: {
   report: GpuReport; shader: string; camera: string; light: boolean; setLight:(v:boolean)=>void;
+  video?:VideoReport; pipeline:string; preview:boolean; setPreview:(v:boolean)=>void;
   retry:()=>void; open:boolean; setOpen:(v:boolean)=>void;
 }) {
   const [copyStatus,setCopyStatus]=useState("");
   const rows = [
-    ["Estado",statusLabels[report.status]], ["Shader",shader], ["Câmera",camera||"Acesso concedido"],
+    ["Estado",statusLabels[report.status]], ["Shader",preview?"Câmera sem efeito":shader], ["Câmera",camera||"Frames disponíveis"],
+    ["Vídeo",video?`${video.width}×${video.height} · readyState ${video.readyState} · ${video.paused?"pausado":"reproduzindo"} · ${video.time.toFixed(1)}s · track ${video.track}`:undefined],
+    ["Frames do vídeo",video?.frames?.toString()],["Pipeline",preview?undefined:pipeline],
     ["WebGL",report.version],["GLSL",report.shaderVersion],["Renderer",report.renderer],["Vendor",report.vendor],
     ["Textura máxima",report.maxTextureSize?.toString()],
     ["DPR",light?"1 (modo leve)":"Automático (até 2)"]
@@ -95,7 +99,8 @@ export function GpuDiagnostics({ report, shader, camera, light, setLight, retry,
       <header><strong>Diagnóstico GPU</strong><button type="button" onClick={()=>setOpen(false)} aria-label="Fechar diagnóstico">×</button></header>
       <dl>{rows.map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
       {report.error&&<pre className="gpu-error">{report.error}</pre>}
-      <label className="gpu-light"><input type="checkbox" checked={light} onChange={e=>setLight(e.target.checked)}/> Modo leve (DPR 1)</label>
+      <label className="gpu-light"><input type="checkbox" checked={preview} onChange={e=>setPreview(e.target.checked)}/> Câmera sem efeito</label>
+      <label className="gpu-light"><input type="checkbox" checked={light} onChange={e=>setLight(e.target.checked)}/> Modo leve (DPR 1 / simulação 192px)</label>
       <div className="gpu-actions"><button type="button" onClick={retry}>Reiniciar render</button><button type="button" onClick={copy}>Copiar diagnóstico</button></div>
       {copyStatus&&<small role="status">{copyStatus}</small>}
       <small>Dados locais. Um renderer mascarado não prova ausência de aceleração.</small>

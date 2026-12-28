@@ -30,3 +30,7 @@ O código-fonte também é mantido no repositório dodocinho/shaderslab.
 ## Diagnóstico de GPU
 
 O botão GPU mostra o contexto ativo, o renderer informado pelo navegador, a versão do GLSL, os erros de criação/compilação e a perda de contexto, sem enviar dados. O modo leve limita o DPR a 1; reiniciar o render recria a câmera e o contexto sem alterar os controles. O renderer pode ser mascarado por proteção de privacidade.
+
+### Compatibilidade de vídeo e GPU
+
+A câmera usa um elemento de vídeo explícito, com autoplay mudo, feedback de reprodução e atualização manual da textura quando o relógio de vídeo avança. O OrbitControls mantém o alvo no plano de vídeo. O painel GPU permite mostrar a câmera sem shader e exibe dimensões, readyState, tempo e contadores de captura. A viscosidade utiliza grade de até 256px e simulação de até 30 Hz, com difusão aproximada de quatro vizinhos (não bilinear); o modo leve limita qualquer simulação a 192px.

@@ -9,7 +9,7 @@ import viscosityShader from "../shaders/flow/viscosity.frag.glsl";
 import displayShader from "../shaders/flow/display.frag.glsl";
 import { FlowInput, FlowMode, FlowSettings } from "./flowSettings";
 
-type Props = { texture: THREE.VideoTexture; resolution: [number, number]; mode: FlowMode; mirrorHorizontal:boolean; settings: FlowSettings };
+type Props = { texture: THREE.VideoTexture; resolution: [number, number]; mode: FlowMode; mirrorHorizontal:boolean; settings: FlowSettings; light:boolean; onPipelineReport:(info:string)=>void; onPipelineError:(error:Error)=>void };
 
 function makePipeline(width: number, height: number, texture: THREE.VideoTexture, mode: FlowMode) {
   const target = () => new THREE.WebGLRenderTarget(width, height, {
@@ -42,23 +42,28 @@ function makePipeline(width: number, height: number, texture: THREE.VideoTexture
     dispose:()=>{geometry.dispose();capture.dispose();optical.dispose();temperature.dispose();[...frames,flow,...heat].forEach(f=>f.dispose());}};
 }
 
-export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizontal,settings}:Props){
+export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizontal,settings,light,onPipelineReport,onPipelineError}:Props){
   const {gl}=useThree();
   const display=useRef<THREE.ShaderMaterial>(null);
   const pipeline=useRef<ReturnType<typeof makePipeline>>();
   const reset=useRef(true);
   const lastReset=useRef(settings.resetRevision);
-  const videoStamp=useRef<number|null>(null);
+  const videoStamp=useRef<{mediaTime:number,at:number}|null>(null);
+  const failed=useRef(false);
+  const lastSimulation=useRef(-1);
+  const stats=useRef({captures:0,comparisons:0,lastReport:0});
   const heatMode=mode!=="flow";
   // Uniform identity remains stable when Leva changes or the camera resizes.
   const displayUniforms=useMemo(()=>({map:{value:null as THREE.Texture|null},heatMode:{value:heatMode?1:0},flowActive:{value:0},mirrorHorizontal:{value:0}}),[heatMode]);
-  const factor=Math.min(1,480/Math.max(...resolution));
+  const bound=light?192:mode==="viscosity"?256:480;
+  const factor=Math.min(1,bound/Math.max(...resolution));
   const width=Math.max(2,Math.round(resolution[0]*factor));
   const height=Math.max(2,Math.round(resolution[1]*factor));
   useEffect(()=>{
     const p=makePipeline(width,height,texture,mode);
     pipeline.current=p;
-    reset.current=true;
+    reset.current=true;failed.current=false;lastSimulation.current=-1;
+    stats.current={captures:0,comparisons:0,lastReport:0};
     const video=texture.image as HTMLVideoElement;
     videoStamp.current=null;
     let handle:number|undefined;
@@ -66,7 +71,7 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
     if(typeof video.requestVideoFrameCallback==="function"){
       const decoded:VideoFrameRequestCallback=(_now,metadata)=>{
         if(disposed)return;
-        videoStamp.current=metadata.mediaTime;
+        videoStamp.current={mediaTime:metadata.mediaTime,at:performance.now()};
         handle=video.requestVideoFrameCallback(decoded);
       };
       handle=video.requestVideoFrameCallback(decoded);
@@ -81,25 +86,34 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
   },[texture,width,height,displayUniforms,mode]);
   useFrame((state,delta)=>{
     const p=pipeline.current, material=display.current;
-    if(!p||!material) return;
+    if(!p||!material||failed.current||gl.getContext().isContextLost()) return;
     const video=texture.image as HTMLVideoElement;
     const oldTarget=gl.getRenderTarget();
     const now=state.clock.elapsedTime;
-    const frameTime=videoStamp.current??video.currentTime;
+    const stamp=videoStamp.current;
+    // Fall back to the playback clock when rVFC is missing or stalled.
+    const frameTime=stamp&&performance.now()-stamp.at<250&&Number.isFinite(stamp.mediaTime)?stamp.mediaTime:video.currentTime;
+    const previousTick=lastSimulation.current;
+    if(mode==="viscosity"||light){
+      if(previousTick>=0&&now-previousTick<1/30-0.001)return;
+    }
+    lastSimulation.current=now;
     const flowInput=settings.flowInput??"edges";
     const edgeGain=settings.edgeGain??1.5;
     const sourceChanged=p.input!==flowInput||(flowInput==="edges"&&p.edgeGain!==edgeGain);
-    const dt=Math.min(delta,0.05);
+    const dt=Math.min(previousTick<0?delta:now-previousTick,0.05);
     if(lastReset.current!==settings.resetRevision){reset.current=true;lastReset.current=settings.resetRevision;}
     try {
       if(video.readyState>=2 && (frameTime!==p.lastTime||sourceChanged)){
         const elapsed=frameTime-p.lastTime;
         // Never compare different preprocessing settings, or frames separated by a long stall.
-        const valid=p.hasFrame&&!sourceChanged&&elapsed>0&&elapsed<0.2;
+        const valid=p.hasFrame&&!sourceChanged&&elapsed>0&&elapsed<0.35;
         const next=1-p.frameIndex;
         p.capture.uniforms.useEdges.value=flowInput==="edges"?1:0;
         p.capture.uniforms.edgeGain.value=edgeGain;
+        texture.needsUpdate=true;
         p.draw(gl,p.capture,p.frames[next]);
+        stats.current.captures++;if(valid)stats.current.comparisons++;
         const u=p.optical.uniforms;
         u.currentFrame.value=p.frames[next].texture;
         u.previousFrame.value=valid?p.frames[p.frameIndex].texture:p.frames[next].texture;
@@ -110,7 +124,7 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
         p.frameIndex=next;p.hasFrame=true;p.lastTime=frameTime;p.lastFrameAt=valid?now:-Infinity;
         p.input=flowInput;p.edgeGain=edgeGain;
       }
-      const active=p.hasFrame&&now-p.lastFrameAt<0.15?1:0;
+      const active=p.hasFrame&&now-p.lastFrameAt<0.25?1:0;
       if(heatMode){
         const u=p.temperature.uniforms;
         u.oldHeat.value=p.heat[p.heatIndex].texture;
@@ -119,7 +133,11 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
         u.activeFlow.value=active;
         u.advectionStrength.value=mode==="advection"||mode==="viscosity"?(settings.advectionStrength??2):0;
         if(mode==="viscosity"){
-          u.meltRange.value.set(...(settings.meltRange??[0.25,0.75]));
+          // Avoid spreading an invalid Leva interval during a mode transition.
+          const range=settings.meltRange;
+          const a=Array.isArray(range)&&Number.isFinite(range[0])?range[0]:0.25;
+          const b=Array.isArray(range)&&Number.isFinite(range[1])?range[1]:0.75;
+          u.meltRange.value.set(a,b);
           u.coldMobility.value=settings.coldMobility??0.05;
           u.hotMobility.value=settings.hotMobility??1;
           u.mobilityExponent.value=settings.mobilityExponent??2;
@@ -134,6 +152,13 @@ export function FilterMaterialVideoFlow({texture,resolution,mode,mirrorHorizonta
       material.uniforms.heatMode.value=heatMode?1:0;
       material.uniforms.flowActive.value=active;
       material.uniforms.mirrorHorizontal.value=mirrorHorizontal?1:0;
+      if(now-stats.current.lastReport>=1){
+        stats.current.lastReport=now;
+        onPipelineReport(`${width}×${height} · ${stats.current.captures} frames capturados · ${stats.current.comparisons} pares válidos · fluxo ${active?"ativo":"inativo"}`);
+      }
+    } catch(err) {
+      failed.current=true;
+      onPipelineError(err instanceof Error?err:new Error(String(err)));
     } finally {gl.setRenderTarget(oldTarget);}
   });
   return <shaderMaterial ref={display} vertexShader={`varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`} fragmentShader={displayShader}
